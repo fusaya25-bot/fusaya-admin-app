@@ -222,11 +222,35 @@ function pagosParaCorte(){
  const usados=new Set(state.cortes.flatMap(c=>String(c.PAGOS_INCLUIDOS||'').split(',').map(x=>x.trim()).filter(Boolean)));
  return state.pagos.filter(p=>{const id=String(p.ID_PAGO||'').trim();if(p.ESTADO!=='CONFIRMADO'||!id||usados.has(id))return false;usados.add(id);return true;});
 }
+function cashByReceiver(pagos){
+ const groups=new Map();let cash=0,transfers=0,other=0;
+ for(const p of pagos){
+  const value=Number(p.VALOR);if(!Number.isFinite(value))continue;
+  const medium=String(p.MEDIO||'').trim().toUpperCase();
+  if(medium==='EFECTIVO'){
+   cash+=value;const receiver=String(p.ADMIN_RECEPTOR||'').trim();const key=receiver.toLowerCase()||'__missing__';
+   const row=groups.get(key)||{receiver:receiver||'Sin receptor registrado',total:0,count:0};row.total+=value;row.count++;groups.set(key,row);
+  }else if(medium==='TRANSFERENCIA')transfers+=value;else other+=value;
+ }
+ return {cash,transfers,other,groups:[...groups.values()].sort((a,b)=>b.total-a.total||a.receiver.localeCompare(b.receiver,'es'))};
+}
+function renderCashPreview(pagos){
+ const target=el('cashByAdmin');if(!target)return;
+ const result=cashByReceiver(pagos);el('cashTotal').textContent=money(result.cash);el('transferTotal').textContent=money(result.transfers);target.replaceChildren();
+ if(!result.groups.length)put(target,'p','Todavía no hay pagos en efectivo confirmados sin corte.');
+ for(const row of result.groups){
+  const card=put(target,'div','');card.className='cash-admin-row';
+  const info=put(card,'div','');put(info,'strong',row.receiver);put(info,'small',row.count+' pago'+(row.count===1?' confirmado':'s confirmados'));
+  put(card,'b',money(row.total));
+ }
+ if(result.other)put(target,'p','Otros medios sin clasificar: '+money(result.other));
+}
 function totalizar(){
  const date=el('corte').elements.lunes.value;
  if(el('cardSum'))el('cardSum').textContent=date?'Descuentos por tarjetas: '+money(suma(tarjetasCorte(date)))+' · Ya reflejados en los saldos.':'';
  const lunes=el('corte').elements.lunes.value,gs=pendientes(state.hoy);
  const pagos=pagosParaCorte();
+ renderCashPreview(pagos);
  el('sum').textContent=gs.length+' gastos sin corte hasta hoy · '+money(suma(gs));
  if(el('paymentSum'))el('paymentSum').textContent=pagos.length+' pagos confirmados sin corte · '+money(suma(pagos))+' (valor al actualizar; se incluirán los nuevos pagos confirmados al aprobar).';
 }
@@ -244,6 +268,7 @@ async function save26(action,p,done){
 }
 if(el('expense')){
  el('corte').elements.lunes.onchange=totalizar;
+ if(el('cashRefresh'))el('cashRefresh').onclick=()=>run(refresh);
  const f=el('expense');
  f.oninput=()=>{delete f.dataset.key;el('expenseMsg').textContent=''};
  f.onsubmit=e=>{
