@@ -1,8 +1,30 @@
 const $=id=>document.getElementById(id);
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{});
+// Instalar en Android, iPhone y navegadores compatibles.
 let promptInstall;
-addEventListener('beforeinstallprompt',e=>{e.preventDefault();promptInstall=e;$('install').hidden=false});
-$('install').onclick=async()=>{if(!promptInstall)return;await promptInstall.prompt();promptInstall=null;$('install').hidden=true};
+const installButton=$('install');
+if(installButton){
+ const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+ const ios=/iPad|iPhone|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ const android=/Android/i.test(navigator.userAgent);
+ const dialog=document.createElement('dialog');dialog.className='fy-install-dialog';dialog.setAttribute('aria-labelledby','fyInstallTitle');
+ const title=document.createElement('h2');title.id='fyInstallTitle';title.textContent='Instala FUSAYA';
+ const hint=document.createElement('p');const steps=document.createElement('ol');const close=document.createElement('button');close.type='button';close.className='gold';close.textContent='Entendido';
+ dialog.append(title,hint,steps,close);document.body.append(dialog);
+ function update(){installButton.hidden=standalone();installButton.textContent='＋ Instalar app';}
+ function guide(){
+  steps.replaceChildren();
+  const list=ios?['Abre esta página en Safari. Si llegaste desde WhatsApp, usa Abrir en Safari.','Pulsa Compartir (el cuadro con la flecha hacia arriba).','Elige Añadir a pantalla de inicio. Si aparece Abrir como app web, actívalo.','Pulsa Añadir y abre FUSAYA desde su icono.']:android?['Abre esta página en Google Chrome, no dentro de WhatsApp.','Pulsa los tres puntos del navegador.','Elige Instalar aplicación o Añadir a pantalla de inicio.','Confirma y abre FUSAYA desde el icono.']:['Abre el menú de Chrome o Edge.','Busca Instalar aplicación o Aplicaciones → Instalar este sitio como aplicación.','Confirma para abrir FUSAYA desde su icono.'];
+  hint.textContent=ios?'iPhone / iPad · instalación desde Safari':android?'Android · instalación desde Chrome':'Instalación desde el navegador';
+  for(const instruction of list){const li=document.createElement('li');li.textContent=instruction;steps.append(li)}
+  if(!dialog.open)dialog.showModal();
+ }
+ close.onclick=()=>dialog.close();
+ addEventListener('beforeinstallprompt',e=>{e.preventDefault();promptInstall=e;update()});
+ addEventListener('appinstalled',()=>{promptInstall=null;installButton.hidden=true;if(dialog.open)dialog.close()});
+ installButton.onclick=async()=>{if(standalone())return;if(!promptInstall){guide();return}const p=promptInstall;promptInstall=null;try{await p.prompt();const result=await p.userChoice;if(result?.outcome!=='accepted')guide()}catch{guide()}update()};
+ matchMedia('(display-mode: standalone)').addEventListener?.('change',update);update();
+}
 function tag(parent,type,text){const e=document.createElement(type);e.textContent=text;parent.append(e);return e}
 function btn(parent,label,fn){const b=tag(parent,'button',label);b.type='button';b.onclick=()=>act(b,fn);return b}
 async function act(b,fn){if(b.disabled)return;b.disabled=true;$('status').textContent='Procesando…';try{const msg=await fn();$('status').textContent=typeof msg==='string'?msg:''}catch(e){$('status').textContent=e.message}finally{b.disabled=false}}
