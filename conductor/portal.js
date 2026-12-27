@@ -56,22 +56,20 @@ const pilotIcons={'Mis cobros':'▤','Historial':'◷','Mi ficha':'▣','Documen
 for(const name of Object.keys(tabs)){const b=btn($('menu'),name,()=>{tab=name;draw();$('menu').scrollIntoView({block:'nearest'})});b.dataset.icon=pilotIcons[name];}
 let onboardingAccount='';
 function profileChecklist(a){
- const values=a.perfil||{}, pending=(a.solicitudes||[]).some(r=>r.tipo==='PERFIL'&&r.estado==='PENDIENTE');
+ const values=a.perfil||{},pending=(a.solicitudes||[]).some(r=>r.tipo==='PERFIL'&&r.estado==='PENDIENTE');
  const missing=Object.keys(fields).filter(k=>!String(values[k]??'').trim());
- const docsMissing=Object.keys(types).filter(k=>!(a.docs||[]).some(d=>d.tipo===k)&&!(a.solicitudes||[]).some(r=>r.tipo===k&&r.estado==='PENDIENTE'));
- return {missing,pending,docsMissing};
+ return {missing,pending};
 }
 function renderOnboarding(){
  const box=$('profileNext'),m=profileChecklist(account);box.replaceChildren();
- box.hidden=!m.missing.length&&!m.docsMissing.length&&!m.pending;if(box.hidden)return;
- tag(box,'h2',m.pending?'Tu ficha está en revisión':'Completa tu expediente');
- tag(box,'p',m.pending?'Administración revisará los datos que enviaste. Puedes consultar tus cobros mientras tanto.':m.missing.length?'Te faltan '+m.missing.length+' datos de tu ficha. Completa tus datos personales, moto y contactos de emergencia.':'Tus datos básicos están completos. Revisa los documentos pendientes.');
+ box.hidden=!m.missing.length&&!m.pending;if(box.hidden)return;
+ tag(box,'h2',m.pending?'Tu ficha está en revisión':'Completa tu ficha');
+ tag(box,'p',m.pending?'Administración revisará los datos que enviaste. Puedes consultar tus cobros mientras tanto.':'Te faltan '+m.missing.length+' datos. Completa tus datos personales, moto y contactos de emergencia.');
  const progress=tag(box,'progress','');progress.max=Object.keys(fields).length;progress.value=progress.max-m.missing.length;progress.setAttribute('aria-label','Datos básicos registrados');
- tag(box,'p',(progress.value)+' de '+progress.max+' datos registrados · '+m.docsMissing.length+' documentos por enviar');
+ tag(box,'p',progress.value+' de '+progress.max+' datos registrados');
  const actions=tag(box,'div','');actions.className='profile-next-actions';
  if(m.missing.length&&!m.pending)btn(actions,'Completar mi ficha',()=>{tab='Mi ficha';draw();$('page').scrollIntoView({block:'start'})}).className='gold';
- if(m.docsMissing.length)btn(actions,'Completar documentos',()=>{tab='Documentos';draw();$('page').scrollIntoView({block:'start'})}).className='gold';
- if(onboardingAccount!==account.codigo){onboardingAccount=account.codigo;if(m.missing.length&&!m.pending)tab='Mi ficha';else if(m.docsMissing.length)tab='Documentos';}
+ if(onboardingAccount!==account.codigo){onboardingAccount=account.codigo;if(m.missing.length&&!m.pending)tab='Mi ficha';}
 }
 async function refresh(){
  if(!termsValid()){showTerms();return}
