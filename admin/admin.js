@@ -23,7 +23,7 @@ document.querySelectorAll('[data-guide-go]').forEach(b=>b.onclick=()=>switchTo(b
 document.querySelectorAll('[data-control-jump]').forEach(b=>b.onclick=()=>document.getElementById(b.dataset.controlJump).scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));
 function switchTo(name){
  if(!credential||!tabs.some(b=>b.dataset.tab===name))return;
- active=name;clearAccess();$('status').textContent='';
+ active=name;clearAccess();$('status').textContent='';$('tabs').dataset.screen=name==='inicio'?'home':'task';$('moduleTitle').textContent=name==='inicio'?'':(tabs.find(b=>b.dataset.tab===name)?.textContent||name);
  for(const b of tabs)b.setAttribute('aria-pressed',b.dataset.tab===name);
  for(const [id,frame] of frames){if(id==='pilotos'&&id!==name){try{frame.contentWindow.detenerEscaneo?.()}catch{}}frame.hidden=id!==name;}
  $('inicio').hidden=name!=='inicio';$('control').hidden=name!=='control';
