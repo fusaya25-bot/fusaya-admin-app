@@ -65,11 +65,11 @@ async function loadControl(){
  $('tools').hidden=true;clearAccess();$('sync').textContent='Consultando conexión…';
  try{
  const data=await api('panelConductor');if(!data?.pilotos)throw Error('El servidor aún no está activo.');
- connected=true;items=data.pilotos;$('tools').hidden=false;
+ connected=true;items=data.pilotos;const norm=v=>String(v||'').replace(/\D/g,'').replace(/^57(?=3\d{9}$)/,'');const nums=new Map();for(const p of items){p.numeroNormalizado=norm(p.telefono);if(p.numeroNormalizado)nums.set(p.numeroNormalizado,(nums.get(p.numeroNormalizado)||0)+1)}for(const p of items)p.telefonoDuplicado=(nums.get(p.numeroNormalizado)||0)>1;$('tools').hidden=false;
  $('sync').textContent='Portal conectado · '+(data.auto?'Rodamiento semanal automático':'Rodamiento automático pendiente');
  $('notice').value=data.aviso||'';
  const prev=ingresoSeleccionado||$('code').value;ingresoSeleccionado='';
- $('code').replaceChildren(new Option('Elige una ficha',''),...items.map(p=>new Option((p.alias?p.alias+' · ':'')+p.codigo+' · '+p.estado+' · '+(p.reingreso?'Reingreso disponible':p.inscripcion?'Inscripción disponible':'Sin nuevo cobro de ingreso'),p.codigo)));
+ $('code').replaceChildren(new Option('Elige una ficha',''),...items.map(p=>new Option((p.alias?p.alias+' · ':'')+p.codigo+' · '+p.estado+' · '+(p.telefonoDuplicado?'Revisar WhatsApp duplicado':p.accesoEstado==='SIN_CONTRASENA'?'Sin contraseña':p.reingreso?'Reingreso disponible':p.inscripcion?'Inscripción disponible':'Sin nuevo cobro de ingreso'),p.codigo)));
  $('code').value=items.some(x=>x.codigo===prev)?prev:'';selectPilot();
  const box=$('pending');box.replaceChildren();
  if(!data.solicitudes.length)tag(box,'p','Sin solicitudes pendientes.');
@@ -87,6 +87,7 @@ function selectPilot(){
  $('issue').disabled=$('revoke').disabled=!p;$('issue').textContent=p?.credencial?'Restablecer contraseña':'Generar contraseña';$('fees').replaceChildren();
  $('info').textContent=p?'Ficha '+p.codigo+' · WhatsApp '+p.telefono+' · '+p.estado+' · '+(({LISTO:'Contraseña habilitada',BLOQUEO_TEMPORAL:'Bloqueo temporal: espera 15 minutos',NUMERO_CAMBIADO:'WhatsApp cambiado: restablece la contraseña',SIN_CONTRASENA:'Sin contraseña personal'}[p.accesoEstado]||(p.credencial?'Contraseña creada':p.acceso?'Acceso anterior activo':'Sin contraseña personal'))):'Selecciona una ficha para continuar.';
  if(!p)return;
+ if(p.telefonoDuplicado){$('info').textContent+=' · ⚠ WhatsApp repetido en otra ficha: verifica los dos registros antes de cambiar el número o la contraseña.';}
  if(p.inscripcion||p.reingreso){
  const tipo=p.reingreso?'REINGRESO':'INSCRIPCION',nombre=p.reingreso?'reingreso':'inscripción';
  tag($('fees'),'h3','Paso 1 · Crear cobro de '+nombre);
