@@ -15,7 +15,7 @@ async function refresh(){
  select.replaceChildren(new Option(visible.length?'Selecciona un piloto':'Sin pilotos registrados',''),...visible.map(p=>new Option(p.CODIGO+' · '+statusLabel(p),p.CODIGO)));
  select.value=visible.some(p=>p.CODIGO===prev)?prev:'';
  if(el('totalPilotos'))renderRoster(visible);
- el('panel').hidden=false;render();mostrarCortes();if(el("weekBox"))weeklyView();
+ el('panel').hidden=false;render();mostrarCortes();refreshLedger();if(el("weekBox"))weeklyView();
 }
 function operacionActiva(){return !!state&&(!state.inicioOperativo||state.hoy>=state.inicioOperativo)}
 const statusNames={ACTIVO:'🟢 Activo',EN_MORA:'🟡 En mora',INACTIVO:'🔴 Inactivo',REINGRESO_PENDIENTE:'🟠 Reingreso pendiente',REACTIVADO:'🟢 Reactivado',ARCHIVADO:'⚪ Archivado'};
@@ -189,9 +189,9 @@ function render(){
  if(c.CONCEPTO==='RODAMIENTO'&&!canRide(p)){put(a,'small','Suspendido: el enlace de rodamiento no admite nuevos reportes.');}else addMessage(a,c,code);
  if(c.CONCEPTO==='REINGRESO'&&c.ID_SUSPENSION){const cancel=button('Anular reingreso sin pago',async()=>{if(confirm('¿Anular este cobro de reingreso? El piloto seguirá inactivo y podrás generar otro.'))await save26('anularReingreso',{id:c.ID_CARGO})});cancel.className='minor';a.append(cancel);}
  }return a;}));
- for(const p of state.pagos.filter(p=>p.CODIGO_PILOTO===code)){const a=document.createElement('p');a.textContent=fechaCO(p.FECHA_REPORTE)+' · '+p.MEDIO+' · '+money(p.VALOR)+' · '+p.ESTADO;if(p.DRIVE_FILE_ID)a.append(button('Ver comprobante',async()=>{if(a.querySelector('img')){a.querySelector('img').remove();return}const d=await request('receipt',{id:p.ID_PAGO},session);const pic=document.createElement('img');pic.alt='Comprobante de '+p.ID_PAGO;pic.src='data:'+d.mime+';base64,'+d.data;a.append(pic)}));el('history').append(a);}
+ for(const p of state.pagos.filter(p=>p.CODIGO_PILOTO===code)){const a=document.createElement('p');a.textContent=fechaCO(p.FECHA_REPORTE)+' · '+p.MEDIO+' · '+money(p.VALOR)+' · '+p.ESTADO;if(p.ESTADO==='CONFIRMADO')put(a,'small','Confirmó: '+(p.CONFIRMADO_POR||'No registrado')+' · '+fechaCO(p.FECHA_CONFIRMACION));if(p.DRIVE_FILE_ID)a.append(ledgerButton('Ver comprobante',()=>showReceipt(p)));el('history').append(a);}
  el('pending').replaceChildren(...state.pagos.filter(p=>p.ESTADO==='PENDIENTE').map(p=>{const a=document.createElement('article');a.textContent=p.CODIGO_PILOTO+' · '+money(p.VALOR)+' · '+p.MEDIO+' '+p.ADMIN_RECEPTOR;
- if(p.DRIVE_FILE_ID)a.append(button('Ver comprobante',async()=>{const d=await request('receipt',{id:p.ID_PAGO},session);const img=document.createElement('img');img.alt='Comprobante';img.src='data:'+d.mime+';base64,'+d.data;a.append(img);}));
+ if(p.DRIVE_FILE_ID)a.append(ledgerButton('Ver comprobante',()=>showReceipt(p)));
  const cargo=state.cargos.find(c=>c.ID_CARGO===p.ID_CARGO);if(cargo?.CONCEPTO==='REINGRESO')put(a,'p','Reingreso: confirmar el pago habilita al piloto y cierra sus rodamientos pendientes sin registrarlos como ingreso.');
  for(const [label,aprobar] of [['Confirmar pago',true],['Rechazar',false]])a.append(button(label,async()=>{if(!confirm(label+' de '+p.CODIGO_PILOTO+'?'+(aprobar&&cargo?.CONCEPTO==='REINGRESO'?' Se reactivará al piloto y los rodamientos pendientes quedarán cubiertos por el reingreso.':'')))return;await request('review',{id:p.ID_PAGO,aprobar},session);await refresh();}));return a;}));}
 
@@ -221,6 +221,80 @@ function suma(gs){return gs.reduce((s,g)=>s+Number(g.VALOR),0)}
 function pagosParaCorte(){
  const usados=new Set(state.cortes.flatMap(c=>String(c.PAGOS_INCLUIDOS||'').split(',').map(x=>x.trim()).filter(Boolean)));
  return state.pagos.filter(p=>{const id=String(p.ID_PAGO||'').trim();if(p.ESTADO!=='CONFIRMADO'||!id||usados.has(id))return false;usados.add(id);return true;});
+}
+// Historial de pagos: solo lectura. Los cortes se vinculan por ID, nunca por fecha aproximada.
+const ledgerKey=v=>String(v??'').trim();
+const ledgerFold=v=>ledgerKey(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es');
+function ledgerCutKey(c){return 'cut:'+ledgerKey(c.LUNES_CIERRE)}
+function buildPaymentLedger(data){
+ const cuts=(data.cortes||[]),assigned=new Map(),byCut=new Map();
+ for(const c of cuts){const key=ledgerCutKey(c);const ids=new Set(ledgerKey(c.PAGOS_INCLUIDOS).split(',').map(ledgerKey).filter(Boolean));byCut.set(key,ids);for(const id of ids){if(!assigned.has(id))assigned.set(id,key)}}
+ const pilots=new Map((data.pilotos||[]).map(p=>[ledgerKey(p.CODIGO),p]));
+ const cargos=new Map((data.cargos||[]).map(c=>[ledgerKey(c.ID_CARGO),c]));
+ const admins=new Map();
+ for(const arr of [data.administradores,data.admins,data.receptores])if(Array.isArray(arr))for(const a of arr){const email=ledgerKey(a?.EMAIL||a?.email||a?.id),name=ledgerKey(a?.NOMBRE||a?.nombre||a?.name);if(email&&name)admins.set(ledgerFold(email),name)}
+ const staff=value=>{const id=ledgerKey(value);return id?(admins.get(ledgerFold(id))||id):'No registrado'};
+ const seen=new Set(),rows=[];
+ for(const p of data.pagos||[]){
+  const id=ledgerKey(p.ID_PAGO);if(p.ESTADO!=='CONFIRMADO'||!id||seen.has(id))continue;seen.add(id);
+  const code=ledgerKey(p.CODIGO_PILOTO),pilot=pilots.get(code),cargo=cargos.get(ledgerKey(p.ID_CARGO)),concept=ledgerKey(cargo?.CONCEPTO||p.CONCEPTO),name=ledgerKey(pilot?.ALIAS||pilot?.NOMBRE||pilot?.NOMBRES);
+  const verifier=ledgerKey(p.CONFIRMADO_POR),receiver=ledgerKey(p.ADMIN_RECEPTOR);
+  const amount=Number(p.VALOR),cut=assigned.get(id)||'open',medium=ledgerKey(p.MEDIO).toUpperCase();
+  rows.push({id,p,code,name,concept,verifier,verifierName:staff(verifier),receiver,receiverName:staff(receiver),medium,amount:Number.isFinite(amount)?amount:0,cut,receipt:!!p.DRIVE_FILE_ID});
+ }
+ rows.sort((a,b)=>ledgerKey(b.p.FECHA_CONFIRMACION||b.p.FECHA_REPORTE).localeCompare(ledgerKey(a.p.FECHA_CONFIRMACION||a.p.FECHA_REPORTE))||b.id.localeCompare(a.id));
+ return {rows,cuts,byCut,staff};
+}
+function filterPaymentLedger(index,filters){
+ const q=ledgerFold(filters.q).split(/\s+/).filter(Boolean);
+ return index.rows.filter(r=>(filters.cut==='all'||r.cut===filters.cut)&&(!filters.admin||ledgerFold(r.verifier||'__missing__')===filters.admin)&&(!filters.medium||r.medium===filters.medium)&&q.every(v=>ledgerFold([r.code,r.name,r.concept,labels[r.concept]||'',r.verifier,r.verifierName,r.receiver,r.receiverName,r.id,r.medium].join(' ')).includes(v)));
+}
+let ledgerPage=20,ledgerIndex=null,receiptRevision=0,receiptWindow=null;
+function ledgerButton(text,action){const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=action;return b}
+function showReceipt(p){
+ if(!p.DRIVE_FILE_ID)return;
+ if(!receiptWindow){const d=document.createElement('dialog');d.className='payment-receipt-dialog';d.setAttribute('aria-label','Comprobante de pago');document.body.append(d);d.addEventListener('close',()=>{receiptRevision++;d.replaceChildren()});receiptWindow=d}
+ const d=receiptWindow,revision=++receiptRevision;d.replaceChildren();put(d,'h2','Comprobante de pago');put(d,'p',p.CODIGO_PILOTO+' · '+money(p.VALOR)+' · '+fechaCO(p.FECHA_REPORTE)).className='receipt-meta';
+ const close=ledgerButton('Cerrar comprobante',()=>d.close());d.append(close);const status=put(d,'p','Cargando comprobante…');status.setAttribute('role','status');
+ if(!d.open)d.showModal();close.focus();
+ request('receipt',{id:p.ID_PAGO},session).then(result=>{if(revision!==receiptRevision||!d.open)return;const mime=String(result?.mime||'').toLowerCase();if(!['image/png','image/jpeg','image/jpg','image/webp','image/gif'].includes(mime)||!result?.data)throw Error('El comprobante no está disponible como imagen.');const img=document.createElement('img');img.alt='Comprobante de '+p.ID_PAGO;img.onerror=()=>{status.textContent='No se pudo abrir la imagen del comprobante.';img.remove()};img.src='data:'+mime+';base64,'+result.data;status.textContent='';d.append(img)}).catch(e=>{if(revision===receiptRevision&&d.open)status.textContent=e.message||'No se pudo cargar el comprobante. Intenta nuevamente.'});
+}
+function populateLedgerSelect(node,options){const old=node.value;node.replaceChildren(...options.map(([value,label])=>new Option(label,value)));if(options.some(([v])=>v===old))node.value=old}
+function refreshLedger(){
+ if(!el('confirmedPayments'))return;ledgerIndex=buildPaymentLedger(state);
+ const cuts=ledgerIndex.cuts.slice().sort((a,b)=>ledgerKey(b.LUNES_CIERRE).localeCompare(ledgerKey(a.LUNES_CIERRE)));
+ populateLedgerSelect(el('ledgerCut'),[['open','Corte en curso · sin cierre'],['all','Todos los pagos confirmados'],...cuts.map(c=>[ledgerCutKey(c),'Corte del '+fechaCO(c.LUNES_CIERRE)])]);
+ const verifiers=new Map();for(const r of ledgerIndex.rows){const id=ledgerFold(r.verifier||'__missing__');if(!verifiers.has(id))verifiers.set(id,r.verifier?r.verifierName:'Sin confirmador registrado')}
+ populateLedgerSelect(el('ledgerAdmin'),[['','Todos los administradores'],...[...verifiers].sort((a,b)=>a[1].localeCompare(b[1],'es'))]);drawLedger();
+}
+function drawLedger(){
+ if(!ledgerIndex)return;const cut=el('ledgerCut').value,admin=el('ledgerAdmin').value,medium=el('ledgerMedium').value,q=el('ledgerSearch').value;
+ const rows=filterPaymentLedger(ledgerIndex,{cut,admin,medium,q}),total=rows.reduce((n,r)=>n+r.amount,0),info=el('ledgerCutInfo');info.replaceChildren();
+ if(cut==='open')put(info,'span','Corte en curso: pagos confirmados que todavía no han sido incluidos en un corte aprobado.');
+ else if(cut==='all')put(info,'span','Historial completo: todos los pagos confirmados registrados, incluidos los que ya pertenecen a cortes aprobados.');
+ else{const c=ledgerIndex.cuts.find(c=>ledgerCutKey(c)===cut);if(c){
+  put(info,'strong','Corte del '+fechaCO(c.LUNES_CIERRE));put(info,'div','Cerrado: '+fechaCO(c.FECHA_HORA_CORTE||c.FECHA_APROBACION)+' · Aprobó: '+ledgerIndex.staff(c.APROBADO_POR));
+  const ids=ledgerIndex.byCut.get(cut),cutRows=ledgerIndex.rows.filter(r=>r.cut===cut),recorded=Number(c.INGRESOS_CONFIRMADOS),actual=cutRows.reduce((n,r)=>n+r.amount,0);
+  if(Number.isFinite(recorded))put(info,'div','Ingresos registrados en el cierre: '+money(recorded));
+  if(ids?.size!==cutRows.length||(Number.isFinite(recorded)&&Math.abs(recorded-actual)>.01))put(info,'div','El detalle disponible no coincide con el cierre registrado. No se asignan pagos por fecha ni se modifican los valores del corte.');
+ }}
+ el('ledgerCount').textContent=rows.length;el('ledgerTotal').textContent=money(total);el('ledgerCash').textContent=money(rows.filter(r=>r.medium==='EFECTIVO').reduce((n,r)=>n+r.amount,0));el('ledgerBank').textContent=money(rows.filter(r=>r.medium==='TRANSFERENCIA').reduce((n,r)=>n+r.amount,0));
+ const list=el('ledgerList');list.replaceChildren();if(!rows.length)put(list,'p','No hay pagos confirmados que coincidan con estos filtros.');
+ for(const r of rows.slice(0,ledgerPage)){
+  const card=put(list,'article','');card.className='pay-ledger-row';const left=put(card,'div','');put(left,'h3',r.code+(r.name&&r.name!==r.code?' · '+r.name:''));put(left,'small',(labels[r.concept]||r.concept||'Concepto no registrado')+' · '+(r.medium||'Medio no registrado'));put(card,'strong',money(r.amount)).className='pay-amount';
+  const detail=put(card,'dl','');detail.className='pay-detail';const cells=[['Confirmó',r.verifierName],['Fecha de confirmación',fechaCO(r.p.FECHA_CONFIRMACION)],['Fecha de reporte',fechaCO(r.p.FECHA_REPORTE)],['Corte',r.cut==='open'?'En curso':fechaCO(r.cut.slice(4))]];
+  if(r.medium==='EFECTIVO')cells.splice(1,0,['Recibió efectivo',r.receiverName]);for(const [title,value] of cells){const cell=put(detail,'div','');put(cell,'dt',title);put(cell,'dd',value)}
+  if(r.receipt)card.append(ledgerButton('Ver comprobante',()=>showReceipt(r.p)));else put(card,'small','Sin comprobante adjunto').className='pay-no-receipt';
+ }
+ const more=el('ledgerMore');more.hidden=rows.length<=ledgerPage;more.textContent='Ver más pagos ('+Math.max(0,rows.length-ledgerPage)+')';
+}
+function viewCutPayments(key){if(!ledgerIndex)return;el('ledgerCut').value=key;el('ledgerAdmin').value='';el('ledgerMedium').value='';el('ledgerSearch').value='';ledgerPage=20;drawLedger();el('confirmedPayments').scrollIntoView({block:'start',behavior:'smooth'})}
+if(el('confirmedPayments')){
+ for(const id of ['ledgerCut','ledgerAdmin','ledgerMedium'])el(id).onchange=()=>{ledgerPage=20;drawLedger()};
+ el('ledgerSearch').oninput=()=>{ledgerPage=20;drawLedger()};
+ el('ledgerMore').onclick=()=>{ledgerPage+=20;drawLedger()};
+ el('ledgerRefresh').onclick=()=>run(refresh);
+ el('showConfirmed').onclick=()=>viewCutPayments('open');el('showCurrentCutPayments').onclick=()=>viewCutPayments('open');
 }
 function cashByReceiver(pagos){
  const groups=new Map();let cash=0,transfers=0,other=0;
@@ -307,6 +381,7 @@ function mostrarCortes(){
   const lunes=c.LUNES_CIERRE,d=put(box,'details','');d.dataset.week=lunes;d.open=opened.includes(lunes);
   const head=put(d,'summary','');let total=0;
   put(d,'small','Aprobó '+c.APROBADO_POR+' · Cierre real: '+fechaCO(c.FECHA_HORA_CORTE||c.FECHA_APROBACION));
+  d.append(ledgerButton('Ver pagos y comprobantes del corte',()=>viewCutPayments(ledgerCutKey(c))));
   put(d,'p','Ingresos '+money(c.INGRESOS_CONFIRMADOS)+' · Gastos '+money(c.OTROS_GASTOS)+' · Alejandra '+money(c.PAGO_ALEJANDRA)+' · Resultado '+money(c.UTILIDAD_REPARTIBLE));
   const ids=String(c.CREDITOS_INCLUIDOS||'').split(',');
   put(d,'p','Descuentos por tarjetas '+money(c.DESCUENTO_TARJETAS||0)+' · Ya aplicados al rodamiento');
