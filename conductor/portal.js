@@ -31,7 +31,7 @@ $('termsForm').onsubmit=async e=>{e.preventDefault();if(!$('termsCheck').checked
  try{const x=await api('miTerminos',{aceptar:true,version:termsVersion});if(x?.requerido!==false)throw Error('No se pudo registrar la aceptación. Intenta nuevamente.');
  termsAccepted=true;await refresh();}catch(err){$('termsFeedback').textContent=err.message||'Revisa la conexión e inténtalo de nuevo.';$('termsAccept').disabled=false}
 };
-$('viewTerms').onclick=()=>showTerms(true);
+
 $('termsBack').onclick=()=>{reviewingTerms=false;$('pilotTerms').hidden=true;$('private').hidden=false;$('logout').hidden=false;if(account)draw();window.scrollTo(0,0)};
 $('termsExit').onclick=async()=>{try{await api('miSalida')}catch{}reset()};
 const fields={NOMBRES:'Nombres',APELLIDOS:'Apellidos',CEDULA:'Número de cédula',MOTO:'Marca y modelo',COLOR:'Color',PLACA:'Placa',EMERGENCIA_1_NOMBRE:'Nombre del primer contacto',EMERGENCIA_1_TELEFONO:'Teléfono del primer contacto',EMERGENCIA_2_NOMBRE:'Nombre del segundo contacto',EMERGENCIA_2_TELEFONO:'Teléfono del segundo contacto'};
@@ -57,8 +57,7 @@ $('retrySession').onclick=()=>startPortal();
 $('reload').onclick=()=>act($('reload'),refresh);$('taskRefresh').onclick=()=>act($('taskRefresh'),refresh);
 $('copyPresentation').onclick=async()=>{const b=$('copyPresentation'),out=$('copyFeedback');b.disabled=true;try{await copyPresentation();out.textContent='✓ Plantilla copiada. Pégala en el grupo oficial.'}catch(e){out.textContent=e.message||'No se pudo copiar. Intenta otra vez.'}finally{b.disabled=false}};
 const tabs={'Inicio':home,'Mis cobros':cobros,'Historial':historial,'Mi ficha':ficha,'Documentos':docs,'Consultar tarifas':page=>window.consultaTarifas(page),'Manual':manual};
-const pilotIcons={'Inicio':'⌂','Mis cobros':'▤','Historial':'◷','Mi ficha':'▣','Documentos':'▧','Consultar tarifas':'⌕','Manual':'☷'};
-for(const name of Object.keys(tabs)){const b=btn($('menu'),name,()=>{tab=name;draw();$('menu').scrollIntoView({block:'nearest'})});b.dataset.icon=pilotIcons[name];}
+const homeButton=btn($('menu'),'Inicio',()=>{tab='Inicio';draw();window.scrollTo(0,0)});homeButton.dataset.icon='⌂';homeButton.setAttribute('aria-label','Volver al inicio de Mi FUSAYA');
 let onboardingAccount='';
 function profileChecklist(a){
  const values=a.perfil||{},pending=(a.solicitudes||[]).some(r=>r.tipo==='PERFIL'&&r.estado==='PENDIENTE');
@@ -88,7 +87,7 @@ async function refresh(){
  $('review').textContent='En revisión: '+cop(account.cargos.filter(c=>c.revision).reduce((s,c)=>s+c.saldo,0));
  $('notice').textContent=[account.aviso,...account.alertas].filter(Boolean).join('\n');renderWallet();renderOnboarding();draw()
 }
-function draw(){dismissDoc();window.PilotScan?.disposeAll();$('private').dataset.screen=tab==='Inicio'?'home':'task';for(const b of $('menu').children)b.setAttribute('aria-pressed',b.textContent===tab);$('page').replaceChildren();$('page').classList.remove('pilot-enter');void $('page').offsetWidth;$('page').classList.add('pilot-enter');tabs[tab]($('page'))}
+function draw(){dismissDoc();window.PilotScan?.disposeAll();$('private').dataset.screen=tab==='Inicio'?'home':'task';$('pilotTaskTitle').textContent=tab==='Inicio'?'':tab;homeButton.setAttribute('aria-pressed',String(tab==='Inicio'));$('page').replaceChildren();$('page').classList.remove('pilot-enter');void $('page').offsetWidth;$('page').classList.add('pilot-enter');tabs[tab]($('page'))}
 function home(page){
  const section=tag(page,'section','');section.className='pilot-home';tag(section,'h2','¿Qué necesitas hacer?');
  const grid=tag(section,'div','');grid.className='pilot-quick-grid';
@@ -178,10 +177,9 @@ const guiaPiloto=[["1. Iniciar sesión",["Si eres nuevo, administración crea tu
 function manual(page){
  const s=tag(page,'section','');tag(s,'h2','Manual paso a paso del piloto');
  if(demo)tag(s,'p','Demostración: practica solo con datos ficticios. No envíes dinero ni documentos reales.');
- s.className='fy-manual';tag(s,'p','Elige la tarea que necesitas. Abre las instrucciones detalladas cuando tengas dudas.');const quick=tag(s,'div','');quick.className='fy-quick-guide';for(const [icon,title,desc,dest] of [['▣','Mi ficha','Datos, moto y WhatsApp','Mi ficha'],['▤','Documentos','Escanear, revisar y enviar','Documentos'],['＄','Mis cobros','Pagar y verificar saldo','Mis cobros'],['📋','Plantilla','Copiar al grupo oficial','']]){const b=btn(quick,icon+' '+title,()=>{if(dest){tab=dest;draw();$('menu').scrollIntoView({block:'nearest'})}else $('copyPresentation').click()});b.className='fy-guide-link';tag(b,'small',desc)}
- for(const [head,steps] of guiaPiloto){const part=tag(s,'details','');tag(part,'summary',head);const list=tag(part,'ol','');for(const step of steps){const li=tag(list,'li',step);li.style.margin='.65rem 0'}}
+ s.className='fy-manual';tag(s,'p','Elige la tarea que necesitas. Abre las instrucciones detalladas cuando tengas dudas.'); for(const [head,steps] of guiaPiloto){const part=tag(s,'details','');tag(part,'summary',head);const list=tag(part,'ol','');for(const step of steps){const li=tag(list,'li',step);li.style.margin='.65rem 0'}}
  if(!demo&&Array.isArray(account.manual)&&account.manual.length){const extras=tag(s,'details','');tag(extras,'summary','Indicaciones adicionales de administración');for(const text of account.manual){if(typeof text!=='string')continue;const [head,...tail]=text.split('\n');tag(extras,'h3',head);if(tail.length)tag(extras,'p',tail.join('\n'))}}
- btn(s,'Consultar tarifas oficiales',()=>{tab='Consultar tarifas';draw()});tag(s,'a','Página web de FUSAYA').href='https://fusaya.com.co/';btn(s,'Términos y condiciones del piloto',()=>showTerms(true));tag(s,'a','Términos y condiciones para usuarios').href='https://fusaya.com.co/#terminos';tag(s,'a','Contactar a la oficina').href='https://wa.me/573203900145'
+ tag(s,'a','Página web de FUSAYA').href='https://fusaya.com.co/';btn(s,'Términos y condiciones del piloto',()=>showTerms(true));tag(s,'a','Contactar a la oficina').href='https://wa.me/573203900145'
 }
 async function startPortal(){if(starting)return;starting=true;$('login').hidden=false;$('activation').hidden=false;$('ready').textContent='Ingresa con tu WhatsApp registrado y contraseña.';try{if(demo){$('logout').textContent='Reiniciar';document.querySelector('header small').textContent='Piloto ficticio · DEMO';$('install').style.display='none';}if(device){$('ready').textContent='Recuperando tu sesión…';await refresh();return}}catch(e){$('ready').textContent='No pudimos recuperar tu sesión.';$('loginFeedback').textContent=e.message||'Comprueba tu conexión e inténtalo de nuevo.';$('retrySession').hidden=!device}finally{starting=false}}
 startPortal();
