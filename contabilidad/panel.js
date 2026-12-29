@@ -507,7 +507,7 @@ function enlacePagoOficial(value){
 // Panel financiero por módulos. La contabilidad existente continúa siendo la fuente de verdad.
 const finPages={summary:['financeSummary'],payments:['manualPayment','payPending','confirmedPayments'],cash:['cashModule'],weekly:['weekBox','rateSection'],pilot:['pilotRegistry','pilotPayments'],loyalty:['quickCards'],expenses:['expenseSection'],cuts:['cutSection'],reports:['reportsModule']};
 let finPage='summary',finBusy=false,finReportRows=[];
-function finNavigate(page,scroll=true){if(!finPages[page])return;finPage=page;
+function finNavigate(page,scroll=true){if(!finPages[page])return;finPage=page;const nav=document.querySelector('.fin-nav');if(nav)nav.dataset.screen=page==='summary'?'summary':'task';const title=el('finModuleTitle');if(title)title.textContent=({payments:'Pagos',cash:'Cajas',weekly:'Rodamientos',pilot:'Pilotos y cobros',loyalty:'Fidelización',expenses:'Gastos',cuts:'Cortes',reports:'Informes'}[page]||'');
  for(const [key,ids] of Object.entries(finPages))for(const id of ids){const n=el(id);if(n)n.hidden=key!==page||(id==='manualPayment'&&!state?.finanzasV2)}
  document.querySelectorAll('.fin-nav [data-fin]').forEach(b=>{if(b.dataset.fin===page)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
  if(scroll)document.querySelector('.fin-nav')?.scrollIntoView({block:'start',behavior:'smooth'});
@@ -568,6 +568,46 @@ function finReport(){const period=el('reportPeriod').value,d=finReportData(state
  const heads=['Corte','Ingresos','Gastos','Alejandra','Resultado'];finReportRows=[heads];if(d.provisional){finReportRows.push(['En curso',d.income,d.expense,'No deducido',d.result])}else for(const c of d.selected)finReportRows.push([c.LUNES_CIERRE,finNum(c.INGRESOS_CONFIRMADOS),finNum(c.OTROS_GASTOS),finNum(c.PAGO_ALEJANDRA),finNum(c.UTILIDAD_REPARTIBLE)]);
  if(d.selected.length){put(box,'h3','Cortes aprobados');finTable(box,heads,d.selected.map(c=>[fechaCO(c.LUNES_CIERRE),money(c.INGRESOS_CONFIRMADOS),money(c.OTROS_GASTOS),money(c.PAGO_ALEJANDRA),money(c.UTILIDAD_REPARTIBLE)]));put(box,'h3','Distribución y entregas');const names={DAVID:'David',CARLITOS:'Carlitos',COY:'Coy',DANIEL:'Daniel',PAGO_ALEJANDRA:'Alejandra'};const rows=[];finReportRows.push([],['Beneficiario','Asignado COP','Entregado COP','Por entregar COP']);for(const [key,name] of Object.entries(names)){let due=0,paid=0;for(const c of d.selected){due+=finNum(c[key]);const last=state.entregas.filter(e=>e.LUNES_CIERRE===c.LUNES_CIERRE&&e.BENEFICIARIO===key).at(-1);paid+=finNum(last?.TOTAL_ENTREGADO)}rows.push([name,money(due),money(paid),money(due-paid)]);finReportRows.push([name,due,paid,due-paid])}finTable(box,['Beneficiario','Asignado','Entregado','Por entregar'],rows)}
  const audit=d.payments.filter(p=>p.CONFIRMADO_POR);const admins=new Map();for(const p of audit){const key=p.CONFIRMADO_POR,old=admins.get(key)||{n:0,amount:0};old.n++;old.amount+=finNum(p.VALOR);admins.set(key,old)}finReportRows.push([],['Administrador','Pagos','Valor confirmado COP'],...[...admins].map(([id,r])=>[finStaffName(id),r.n,r.amount]));put(box,'h3','Confirmaciones por administrador');finTable(box,['Administrador','Pagos','Valor'],[...admins].map(([id,r])=>[finStaffName(id),r.n,money(r.amount)]));if(d.payments.some(p=>!p.CONFIRMADO_POR))put(box,'small','Algunos registros anteriores no identifican al confirmador.');
+ finReportDetails(box,d);
+}
+function finReportDetails(box,d){
+ const cash=cashByReceiver(d.payments);
+ const grid=put(box,'div','');grid.className='fin-grid';
+ finMetric(grid,'Pagos confirmados',String(d.payments.length));
+ finMetric(grid,'Efectivo recibido',money(cash.cash));finMetric(grid,'Transferencias',money(cash.transfers));
+ if(cash.other)finMetric(grid,'Otros medios',money(cash.other));
+ const section=(title,heads,rows,display=rows)=>{put(box,'h3',title);finReportRows.push([],heads,...rows);if(rows.length)finTable(box,heads,display);else put(box,'p','Sin registros para este periodo.')};
+ const cutSet=new Set(d.selected.map(c=>String(c.LUNES_CIERRE)));
+ const assigned=new Set(d.selected.flatMap(c=>String(c.TRASLADOS_INCLUIDOS||'').split(',').map(x=>x.trim()).filter(Boolean)));
+ const moves=d.provisional?finOpenTransfers(state):(state.traslados||[]).filter(t=>t.ESTADO==='REGISTRADO'&&assigned.has(String(t.ID_TRASLADO)));
+ const cashRows=finCashMap(d.payments,moves).map(r=>[finStaffName(r.id==='__missing__'?'':r.id),r.received,r.incoming,r.outgoing,r.balance]);
+ section(d.provisional?'Efectivo por responsable · movimientos del corte en curso':'Efectivo por responsable · movimientos de los cortes seleccionados',['Responsable','Recibió de pilotos','Recibió entregas','Entregó','Neto registrado'],cashRows,cashRows.map(r=>[r[0],...r.slice(1).map(money)]));
+ put(box,'small','El neto es el efectivo según los movimientos registrados, no un arqueo físico de caja.');
+ const selectedIds=new Set(d.payments.map(p=>String(p.ID_PAGO)));
+ const ledger=buildPaymentLedger(state).rows.filter(r=>selectedIds.has(String(r.id))&&r.p.ESTADO==='CONFIRMADO');
+ put(box,'h3','Detalle de ingresos y comprobantes');
+ finReportRows.push([],['ID pago','Piloto','Nombre','Concepto','Valor COP','Medio','Recibió','Confirmó','Fecha de confirmación','Corte','Comprobante']);
+ if(!ledger.length)put(box,'p','No hay pagos individuales para este periodo.');
+ for(const r of ledger){
+  const date=r.p.FECHA_HORA_CONFIRMACION||r.p.FECHA_CONFIRMACION||'',cut=r.cut==='open'?'En curso':r.cut.slice(4);
+  finReportRows.push([r.id,r.code,r.name,labels[r.concept]||r.concept,r.amount,r.medium,r.receiverName,r.verifierName,date,cut,r.receipt?'Adjunto':'No adjunto']);
+  const article=put(box,'article','');article.className='report-movement';
+  put(article,'strong',(r.name? r.name+' · ':'')+r.code+' · '+money(r.amount));
+  put(article,'p',(labels[r.concept]||r.concept||'Sin concepto')+' · '+r.medium+' · '+(date?fechaCO(date):'Sin fecha'));
+  put(article,'small','Confirmó: '+r.verifierName+(r.medium==='EFECTIVO'?' · Recibió: '+r.receiverName:'')+' · '+(cut==='En curso'?cut:'Corte '+fechaCO(cut)));
+  if(r.receipt)article.append(ledgerButton('Ver comprobante',()=>showReceipt(r.p)));else put(article,'small','Sin comprobante adjunto');
+ }
+ const expenses=(state.gastos||[]).filter(g=>!g.ANULADO&&(d.provisional?!g.CORTE&&g.FECHA<=state.hoy:cutSet.has(String(g.CORTE))));
+ put(box,'h3','Detalle de gastos');
+ finReportRows.push([],['Fecha','Motivo','Categoría','Valor COP','Registró','Corte','Comprobante']);
+ if(!expenses.length)put(box,'p','No hay gastos individuales para este periodo.');
+ for(const g of expenses){
+  finReportRows.push([g.FECHA,g.MOTIVO,g.CATEGORIA,finNum(g.VALOR),finStaffName(g.REGISTRADO_POR),g.CORTE||'En curso',g.DRIVE_FILE_ID?'Adjunto':'No adjunto']);
+  const article=put(box,'article','');article.className='report-movement';detalleGasto(article,g);
+ }
+ if(finSum(expenses)!==d.expense)finWarning(box,'El detalle de gastos no coincide con el total oficial. Se conserva el valor del informe aprobado.');
+ const moveRows=moves.map(t=>[fechaCO(t.FECHA_HORA),finStaffName(t.ORIGEN),finStaffName(t.DESTINO),finNum(t.VALOR),t.MOTIVO||'',finStaffName(t.REGISTRADO_POR)]);
+ section('Entregas internas de efectivo',['Fecha','Entrega','Recibe','Valor COP','Motivo','Registró'],moveRows,moveRows.map(r=>[...r.slice(0,3),money(r[3]),...r.slice(4)]));
 }
 function finCsv(name,rows){const field=v=>{let s=String(v??'');if(typeof v!=='number'&&/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};const data='\uFEFF'+rows.map(r=>r.map(field).join(';')).join('\r\n');const url=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function financeRefresh(){el('manualJump').hidden=!state.finanzasV2;finSummary();finManualRefresh();finCashRefresh();finOptions(el('expenseHistoryCut'),finCutOptions(true));finExpenseHistory();const days=state.cortes.map(c=>String(c.LUNES_CIERRE));const months=[...new Set(days.map(s=>s.slice(0,7)))].sort().reverse(),years=[...new Set(days.map(s=>s.slice(0,4)))].sort().reverse();finOptions(el('reportPeriod'),[['open','Corte en curso (provisional)'],['all','Todos los cortes aprobados'],...months.map(m=>['m:'+m,'Mes '+m]),...years.map(y=>['y:'+y,'Año '+y]),...days.slice().reverse().map(d=>[d,'Corte del '+fechaCO(d)])]);finReport();finNavigate(finPage,false)}
