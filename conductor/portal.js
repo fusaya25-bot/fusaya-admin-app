@@ -87,12 +87,12 @@ async function refresh(){
  $('review').textContent='En revisión: '+cop(account.cargos.filter(c=>c.revision).reduce((s,c)=>s+c.saldo,0));
  $('notice').textContent=[account.aviso,...account.alertas].filter(Boolean).join('\n');renderWallet();renderOnboarding();draw()
 }
-function draw(){dismissDoc();window.PilotScan?.disposeAll();$('private').dataset.screen=tab==='Inicio'?'home':'task';$('pilotTaskTitle').textContent=tab==='Inicio'?'':tab;homeButton.setAttribute('aria-pressed',String(tab==='Inicio'));$('page').replaceChildren();$('page').classList.remove('pilot-enter');void $('page').offsetWidth;$('page').classList.add('pilot-enter');tabs[tab]($('page'))}
+function draw(){dismissDoc();window.PilotScan?.disposeAll();$('private').dataset.screen=tab==='Inicio'?'home':'task';$('private').dataset.section=tab;$('pilotTaskTitle').textContent=tab==='Inicio'?'':tab;homeButton.setAttribute('aria-pressed',String(tab==='Inicio'));$('page').replaceChildren();$('page').classList.remove('pilot-enter');void $('page').offsetWidth;$('page').classList.add('pilot-enter');tabs[tab]($('page'))}
 function home(page){
  const section=tag(page,'section','');section.className='pilot-home';tag(section,'h2','¿Qué necesitas hacer?');
  const grid=tag(section,'div','');grid.className='pilot-quick-grid';
  for(const [icon,title,desc,dest] of [['＄','Pagar mis cobros','Rodamiento, sanciones y otros','Mis cobros'],['▣','Mi ficha','Datos personales, moto y WhatsApp','Mi ficha'],['▧','Mis documentos','Escanear, subir y renovar','Documentos'],['⌕','Consultar tarifas','Busca el destino y el precio','Consultar tarifas'],['◷','Mi historial','Pagos y descuentos','Historial'],['☷','Ayuda paso a paso','Aprende a usar la app','Manual']]){
- const b=btn(grid,icon+' '+title,()=>{tab=dest;draw();$('page').scrollIntoView({block:'start'})});b.className='pilot-home-button'+(dest==='Mis cobros'?' pilot-primary-action':'');if(dest==='Mis cobros'){const abiertos=account.cargos.filter(c=>c.estado==='ABIERTO'&&!c.revision).length;tag(b,'small',abiertos?abiertos+' cobro'+(abiertos===1?'':'s')+' pendiente'+(abiertos===1?'':'s'):'Sin cobros pendientes')}else tag(b,'small',desc)}
+ const b=btn(grid,'',()=>{tab=dest;draw();$('page').scrollIntoView({block:'start'})});const visual=tag(b,'span',icon);visual.className='fy-tile-icon';visual.setAttribute('aria-hidden','true');tag(b,'strong',title);b.className='pilot-home-button'+(dest==='Mis cobros'?' pilot-primary-action':'');if(dest==='Mis cobros'){const abiertos=account.cargos.filter(c=>c.estado==='ABIERTO'&&!c.revision).length;tag(b,'small',abiertos?abiertos+' cobro'+(abiertos===1?'':'s')+' pendiente'+(abiertos===1?'':'s'):'Sin cobros pendientes')}else tag(b,'small',desc)}
 }
 function enlacePagoOficial(value){
  try{const u=new URL(value);if(u.origin==='https://fusayatarifas.github.io'&&u.pathname==='/fusaya-admin-app/contabilidad/pagar.html')return 'https://pagos.fusaya.com.co/'+u.search+u.hash;}catch{}
