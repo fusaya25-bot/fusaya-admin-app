@@ -6,18 +6,18 @@ async function api(action,payload={},url=window.FUSAYA_ENDPOINT){
  const res=await fetch(url,{method:'POST',credentials:'omit',cache:'no-store',body:JSON.stringify({action,payload,token:credential})});
  const data=await res.json();if(!data.ok)throw Error(data.error||'Sin autorización.');return data.value
 }
-let initial=null;
+let initial=null,homeSnapshot=null,homeSnapshotAt=null;
 async function start(resp){
  if(credential)return;
  credential=resp.credential;$('status').textContent='Verificando tu cuenta y preparando los saldos…';
  try{initial=await api('init');if(!Array.isArray(initial?.pilotos))throw Error('Vuelve a entrar con una cuenta autorizada.')}
  catch(e){credential='';$('status').textContent=e.message;return}
- $('status').textContent='';$('welcome').hidden=true;$('tabs').hidden=$('logout').hidden=false;switchTo('contabilidad');
+ $('status').textContent='';$('welcome').hidden=true;$('tabs').hidden=$('logout').hidden=false;homeSnapshot=initial;homeSnapshotAt=new Date();switchTo('inicio');
  setTimeout(()=>location.reload(),55*60000)
 }
 $('logout').onclick=()=>location.reload();
 const tabs=[...document.querySelectorAll('[data-tab]')];
-const moduleIcons={contabilidad:'▤',pilotos:'▣','consulta-tarifas':'⌕','tarifas-admin':'✎',control:'◉',guia:'☷'};
+const moduleIcons={inicio:'⌂',contabilidad:'▤',pilotos:'▣','consulta-tarifas':'⌕','tarifas-admin':'✎',control:'◉',guia:'☷'};
 tabs.forEach(b=>{b.dataset.icon=moduleIcons[b.dataset.tab];b.onclick=()=>switchTo(b.dataset.tab)});
 document.querySelectorAll('[data-guide-go]').forEach(b=>b.onclick=()=>switchTo(b.dataset.guideGo));
 document.querySelectorAll('[data-control-jump]').forEach(b=>b.onclick=()=>document.getElementById(b.dataset.controlJump).scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));
@@ -26,8 +26,8 @@ function switchTo(name){
  active=name;clearAccess();$('status').textContent='';
  for(const b of tabs)b.setAttribute('aria-pressed',b.dataset.tab===name);
  for(const [id,frame] of frames){if(id==='pilotos'&&id!==name){try{frame.contentWindow.detenerEscaneo?.()}catch{}}frame.hidden=id!==name;}
- $('control').hidden=name!=='control';
- $('guia').hidden=name!=='guia';$('consulta-tarifas').hidden=name!=='consulta-tarifas';if(name==='consulta-tarifas'){window.consultaTarifas($('consulta-tarifas'));return}if(name==='guia')return;
+ $('inicio').hidden=name!=='inicio';$('control').hidden=name!=='control';
+ $('guia').hidden=name!=='guia';$('consulta-tarifas').hidden=name!=='consulta-tarifas';if(name==='consulta-tarifas'){window.consultaTarifas($('consulta-tarifas'));return}if(name==='guia')return;if(name==='inicio'){renderHome(homeSnapshot);return}
  if(name==='control'){act($('reload'),loadControl);return}
  if(frames.has(name))return;
  const frame=document.createElement('iframe');frame.title=tabs.find(b=>b.dataset.tab===name)?.textContent||name;
@@ -35,6 +35,15 @@ function switchTo(name){
  frame.src='../'+name+'/?integrado=1';frames.set(name,frame);$('status').textContent='Abriendo '+frame.title+'…';
  frame.onload=()=>{if(active===name)$('status').textContent=''};document.body.append(frame);
 }
+function renderHome(data){
+ const summary=$('homeMetrics');summary.replaceChildren();
+ if(!data)return;
+ const pendientes=Array.isArray(data.pagos)?data.pagos.filter(p=>p.ESTADO==='PENDIENTE').length:null;
+ const conteo=Array.isArray(data.pilotos)?data.pilotos.length:null;
+ for(const [label,value] of [['Fichas registradas',conteo],['Pagos por verificar',pendientes]]){if(value===null)continue;const card=tag(summary,'div','');tag(card,'small',label);tag(card,'strong',String(value))}
+ $('homeStamp').textContent='Datos consultados · '+(homeSnapshotAt||new Date()).toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'});
+}
+$('homeRefresh').onclick=()=>act($('homeRefresh'),async()=>{homeSnapshot=await api('init');if(!Array.isArray(homeSnapshot?.pilotos))throw Error('No se pudo actualizar.');if(initial)initial=homeSnapshot;homeSnapshotAt=new Date();renderHome(homeSnapshot);return 'Resumen actualizado.'});
 window.enfocarEscaner=(child,open)=>{const frame=frames.get('pilotos');if(!frame||frame.contentWindow!==child||child.location.origin!==location.origin)return;if(!open||active==='pilotos')frame.classList.toggle('scanner-fullscreen',!!open)};
 window.recibirModulo=(child,name,callback)=>{
  const frame=frames.get(name);
