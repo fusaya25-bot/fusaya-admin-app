@@ -85,7 +85,7 @@ function invalidate(id){frames.get(id)?.remove();frames.delete(id)}
 function selectPilot(){
  clearAccess();const p=items.find(x=>x.codigo===$('code').value);
  $('issue').disabled=$('revoke').disabled=!p;$('issue').textContent=p?.credencial?'Restablecer contraseña':'Generar contraseña';$('fees').replaceChildren();
- $('info').textContent=p?'Ficha '+p.codigo+' · WhatsApp '+p.telefono+' · '+p.estado+' · '+(p.credencial?'Contraseña creada':p.acceso?'Acceso anterior activo':'Sin contraseña personal'):'Selecciona una ficha para continuar.';
+ $('info').textContent=p?'Ficha '+p.codigo+' · WhatsApp '+p.telefono+' · '+p.estado+' · '+(({LISTO:'Contraseña habilitada',BLOQUEO_TEMPORAL:'Bloqueo temporal: espera 15 minutos',NUMERO_CAMBIADO:'WhatsApp cambiado: restablece la contraseña',SIN_CONTRASENA:'Sin contraseña personal'}[p.accesoEstado]||(p.credencial?'Contraseña creada':p.acceso?'Acceso anterior activo':'Sin contraseña personal'))):'Selecciona una ficha para continuar.';
  if(!p)return;
  if(p.inscripcion||p.reingreso){
  const tipo=p.reingreso?'REINGRESO':'INSCRIPCION',nombre=p.reingreso?'reingreso':'inscripción';
@@ -105,12 +105,12 @@ for(const id of ['issue','revoke'])$(id).onclick=()=>act($(id),async()=>{
  $('code').disabled=true;clearAccess();
  try{
  const d=await api('accesoConductor',{codigo,revocar:id==='revoke'});
- p.credencial=!!d.clave;p.acceso=false;
+ p.credencial=!!d.clave;p.acceso=false;p.accesoEstado=d.clave?'LISTO':'SIN_CONTRASENA';
  if(active!=='control'||$('code').value!==codigo)return;
  selectPilot();
  if(!d.clave){$('secret').textContent='Acceso revocado';return}
  accessPhone=String(d.telefono);
- $('secret').textContent='🏍️ *BIENVENIDO A MI FUSAYA*\nHola, '+(p.alias||codigo)+'. Tu cuenta personal ya está disponible.\n\n📲 *Ingresa aquí:* https://pilotos.fusaya.com.co/\n*Usuario (WhatsApp):* '+accessPhone+'\n*Contraseña:* '+d.clave+'\n\n*Primeros pasos*\n1. Acepta los términos e inicia sesión con tus datos. Instala la app si el navegador te lo permite.\n2. En Mi ficha completa tus datos personales, de la moto y los contactos de emergencia.\n3. En Documentos escanea o sube los PDF solicitados. Administración los revisará.\n4. En Mis cobros consulta tu inscripción o reingreso si corresponde, el rodamiento automático de los lunes, descuentos y sanciones. Reporta tus pagos y espera confirmación.\n5. Consulta tarifas, historial y el manual directamente desde la app.\n\nGuarda tu contraseña en privado. Es la misma si cambias de celular; el anterior quedará desconectado al iniciar sesión en otro. Si la olvidas, solicita su restablecimiento.\n*FUSAYA MOTOS · Administración*';
+ $('secret').textContent='🏍️ *BIENVENIDO A MI FUSAYA*\nHola, '+(p.alias||codigo)+'. Tu cuenta personal ya está disponible.\n\n📲 *Ingresa aquí:* https://pilotos.fusaya.com.co/\n*Usuario (WhatsApp):* '+accessPhone+'\n*Contraseña:* '+d.clave+'\n\n*Primeros pasos*\n1. Inicia sesión con tu WhatsApp y contraseña. Si es tu primer ingreso y la cuenta lo requiere, acepta los términos una sola vez. Instala la app si el navegador te lo permite.\n2. En Mi ficha completa tus datos personales, de la moto y los contactos de emergencia.\n3. En Documentos escanea o sube los PDF solicitados. Administración los revisará.\n4. En Mis cobros consulta tu inscripción o reingreso si corresponde, el rodamiento automático de los lunes, descuentos y sanciones. Reporta tus pagos y espera confirmación.\n5. Consulta tarifas, historial y el manual directamente desde la app.\n\nGuarda tu contraseña en privado. Es la misma si cambias de celular; el anterior quedará desconectado al iniciar sesión en otro. Si la olvidas, solicita su restablecimiento.\n*FUSAYA MOTOS · Administración*';
  $('copyAccess').hidden=$('sendAccess').hidden=false;
  const shown=$('secret').textContent;setTimeout(()=>{if($('secret').textContent===shown)clearAccess()},300000);
  return 'Contraseña lista. Pulsa Enviar por WhatsApp y confirma el mensaje en el chat.';
