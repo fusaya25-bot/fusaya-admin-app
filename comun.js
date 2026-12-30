@@ -1,5 +1,14 @@
 const $=id=>document.getElementById(id);
-if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{});
+// La sesión y los datos de los formularios nunca se borran al actualizar.
+// La actualización se busca al iniciar y al regresar a la app; no se recarga durante una tarea.
+if('serviceWorker'in navigator){
+ let fyRegistro=null,fyUltimaRevision=0;
+ const fyComprobar=()=>{if(!fyRegistro||document.visibilityState==='hidden'||Date.now()-fyUltimaRevision<10000)return;fyUltimaRevision=Date.now();fyRegistro.update().catch(()=>{})};
+ navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{fyRegistro=reg;fyComprobar()}).catch(()=>{});
+ window.addEventListener('pageshow',fyComprobar);
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')fyComprobar()});
+ window.addEventListener('online',fyComprobar);
+}
 // Instalar en Android, iPhone y navegadores compatibles.
 let promptInstall;
 const installButton=$('install');
