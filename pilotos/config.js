@@ -1,1 +1,1 @@
-window.FUSAYA_ENDPOINT = 'https://script.google.com/macros/s/AKfycbxX_lkoBuuXGExzvLCf3CO7_BgakKos4I3dYpEpwjMLAPX8BVE1OVragKDF5HW1ZDkB/exec';
+window.FUSAYA_ENDPOINT = 'https://rpcaurkrkmsreiiwpiwi.supabase.co/functions/v1/fusaya-app/fichas';
