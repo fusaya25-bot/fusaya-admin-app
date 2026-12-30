@@ -1,6 +1,6 @@
 // FUSAYA · actualización automática al abrir. Solo se almacenan recursos públicos.
-const RELEASE='2026.12.29.30';
-const CACHE='fusaya-static-conductor-v30';
+const RELEASE='2026.12.30.33';
+const CACHE='fusaya-static-conductor-v33';
 const SCOPE=new URL(self.registration.scope);
 const PUBLICOS=new Set([
  '/fusaya-admin-app/estilo.css','/fusaya-admin-app/comun.js','/fusaya-admin-app/workflow.css',
@@ -39,7 +39,7 @@ self.addEventListener('fetch',e=>{
  e.respondWith((async()=>{
   let cache;try{cache=await caches.open(CACHE)}catch{}
   // Online primero para JS/CSS. Una imagen versionada puede usar su copia local.
-  if(r.destination==='image'&&cache){const hit=await cache.match(r);if(hit)return hit}
+  if((r.destination==='image'||(u.pathname==='/fusaya-admin-app/comun.js'&&u.search==='?v=33'))&&cache){const hit=await cache.match(r);if(hit)return hit}
   try{
    const res=await fetch(r,{cache:'no-store'});
    if(tipoPublico(res)){if(cache)try{await cache.put(r,res.clone())}catch{}return res}
