@@ -314,6 +314,40 @@ function cashByReceiver(pagos){
  }
  return {cash,transfers,other,groups:[...groups.values()].sort((a,b)=>b.total-a.total||a.receiver.localeCompare(b.receiver,'es'))};
 }
+function compensaciones(staff,balances,cuota,pago){
+ const claves={david:'DAVID',carlitos:'CARLITOS',coy:'COY',daniel:'DANIEL',alejandra:'PAGO_ALEJANDRA'};
+ const out=[];
+ for(const [k,v] of balances){
+ if(!Number.isSafeInteger(v)||v<0)throw Error('Revisa las cajas antes del cierre.');
+ if(!v)continue;
+ const a=staff.find(x=>x.EMAIL.trim().toLowerCase()===k);
+ const b=a&&Object.hasOwn(claves,a.NOMBRE.trim().toLowerCase())?claves[a.NOMBRE.trim().toLowerCase()]:null;
+ if(!b)continue;
+ if(out.some(x=>x.b===b))throw Error('Revisa los responsables de efectivo repetidos.');
+ const aplica=Math.min(v,b==='PAGO_ALEJANDRA'?pago:cuota);
+ out.push({b,aplica,exceso:v-aplica});
+ }
+ return out.sort((x,y)=>x.b.localeCompare(y.b))
+}
+function liquidacionActual(){
+ const pagos=pagosParaCorte(),pago=Number(el('corte').elements.alejandra.value||0),cuota=Math.floor(Math.max(0,suma(pagos)-suma(pendientes(state.hoy))-pago)/4);
+ const cajas=finCashMap(pagos,finOpenTransfers(state));
+ return {cuota,pago,ajustes:compensaciones(state.administradores||[],new Map(cajas.map(r=>[r.id,r.balance])),cuota,pago)}
+}
+const etiquetasCaja={DAVID:'David',CARLITOS:'Carlitos',COY:'Coy',DANIEL:'Daniel',PAGO_ALEJANDRA:'Alejandra'};
+function presentarCruce(target){
+ const box=put(target,'section','');box.style.cssText='padding:14px;background:#102943;color:white;border-radius:16px;grid-column:1/-1;margin:10px 0';
+ const title=put(box,'strong','Reparto después del efectivo');title.style.color='#ffe094';
+ try{const {cuota,pago,ajustes}=liquidacionActual();
+ for(const [k,nombre] of Object.entries(etiquetasCaja)){
+ const {aplica,exceso}=ajustes.find(x=>x.b===k)||{aplica:0,exceso:0},parte=k==='PAGO_ALEJANDRA'?pago:cuota;
+ const r=put(box,'div','');r.style.cssText='padding:11px 0;border-bottom:1px solid #ffffff30';
+ const t=put(r,'strong',nombre+' · '+(exceso?'Devuelve a caja '+money(exceso):'Por recibir '+money(parte-aplica)));t.style.color=exceso?'#ffdc89':'white';
+ const line=put(r,'small','Asignado '+money(parte)+' · Efectivo en mano '+money(aplica+exceso));line.style.cssText='display:block;color:#d9e6f6;margin-top:5px';
+ }
+ const note=put(box,'small','Al aprobar, el efectivo que cada persona conserva cuenta como abono a su parte. Lo que ya entregó a otra caja no se descuenta. La caja de oficina se mantiene separada.');note.style.cssText='display:block;color:#e4ebf5;padding-top:10px';
+ }catch(e){put(box,'div',e.message)}
+}
 function renderCashPreview(pagos){
  const target=el('cashByAdmin');if(!target)return;
  const result=cashByReceiver(pagos);el('cashTotal').textContent=money(result.cash);el('transferTotal').textContent=money(result.transfers);target.replaceChildren();
@@ -323,6 +357,7 @@ function renderCashPreview(pagos){
   const info=put(card,'div','');put(info,'strong',row.receiver);put(info,'small',row.count+' pago'+(row.count===1?' confirmado':'s confirmados'));
   put(card,'b',money(row.total));
  }
+ if(state.cruceEfectivo)presentarCruce(target);
  if(result.other)put(target,'p','Otros medios sin clasificar: '+money(result.other));
 }
 function totalizar(){
@@ -347,7 +382,7 @@ async function save26(action,p,done){
  finally{saving=false}
 }
 if(el('expense')){
- el('corte').elements.lunes.onchange=totalizar;
+ el('corte').elements.lunes.onchange=totalizar;el('corte').elements.alejandra.addEventListener('input',totalizar);
  if(el('cashRefresh'))el('cashRefresh').onclick=()=>run(refresh);
  const f=el('expense');
  f.oninput=()=>{delete f.dataset.key;el('expenseMsg').textContent=''};
@@ -402,13 +437,13 @@ function mostrarCortes(){
    if(!left)row.className='paid';
    put(row,'strong',name+' · '+(!due?'Sin pago asignado':!left?'Pagado':paid?'Parcial':'Pendiente'));
    put(row,'p','Asignado '+money(due)+' · Entregado '+money(paid)+' · Saldo '+money(left));
-   for(const e of events)put(row,'small',fechaCO(e.FECHA_HORA)+' · '+(e.TIPO==='REVERSO'?'Corrección ':'Entrega ')+money(e.ABONO)+' · '+e.REGISTRADO_POR);
+   const cruce=(state.cruces||[]).find(x=>x.LUNES_CIERRE===lunes&&x.BENEFICIARIO===beneficiario);if(Number(cruce?.DEVOLVER)>0)put(row,'p','Excedente a devolver a caja al cierre · '+money(cruce.DEVOLVER));for(const e of events)put(row,'small',fechaCO(e.FECHA_HORA)+' · '+(e.TIPO==='EFECTIVO_APLICADO'?'Efectivo aplicado al cierre ':e.TIPO==='REVERSO'?'Corrección ':'Entrega ')+money(e.ABONO)+' · '+e.REGISTRADO_POR);
    const record=async(abono,reverso=false)=>{
     if(!Number.isSafeInteger(abono)||abono<=0||(!reverso&&abono>left))return alert('Ingresa pesos enteros sin superar el saldo.');
     if(confirm('Corte '+fechaCO(lunes)+' · '+name+'\n'+(reverso?'¿Anular el registro de la última entrega de ':'¿Confirmas que ya entregaste ')+money(abono)+'?\nSolo se actualiza el registro.'))await save26('entregaCorte',{lunes,beneficiario,abono,reverso,previous:last?.ID_MOVIMIENTO||''});
    };
    if(left>0)row.append(button('Marcar pagado',()=>record(left)),button('Abonar',()=>{const v=prompt('Valor entregado a '+name+' en pesos, sin puntos. Saldo '+money(left));if(v!==null)return record(Number(v))}));
-   if(last?.ABONO>0){const undo=button('Corregir última entrega',()=>record(Number(last.ABONO),true));undo.className='minor';row.append(undo)}
+   if(last?.ABONO>0&&last.TIPO!=='EFECTIVO_APLICADO'){const undo=button('Corregir última entrega',()=>record(Number(last.ABONO),true));undo.className='minor';row.append(undo)}
   }
   head.textContent=fechaCO(lunes)+' · '+(total?'Por entregar '+money(total):'Sin saldo pendiente');
  }
@@ -419,8 +454,9 @@ el('corte').onsubmit = event => {
   if(!operacionActiva())return alert('La operación oficial comienza el '+state.inicioOperativo+'.');
   const gastos=pendientes(state.hoy),p = {lunes:form.elements.lunes.value,pagoAlejandra:Number(form.elements.alejandra.value),
     idsTarjetas:tarjetasCorte(form.elements.lunes.value).map(t=>t.ID_CREDITO),otrosGastos:suma(gastos),idsGastos:gastos.map(g=>g.ID_GASTO),...(state.finanzasV2?{idsPagos:pagosParaCorte().map(p=>p.ID_PAGO),idsTraslados:finOpenTransfers(state).map(t=>t.ID_TRASLADO)}:{})};
+  let detalle='';if(state.cruceEfectivo){try{p.ajustes=liquidacionActual().ajustes;detalle=p.ajustes.map(x=>'\n'+etiquetasCaja[x.b]+': se aplica '+money(x.aplica)+(x.exceso?' · devuelve '+money(x.exceso):'')).join('')}catch(err){return alert(err.message)}}
   if (!confirm('¿Aprobar el corte del ' + fechaCO(p.lunes) + ' con ' + money(p.pagoAlejandra) +
-      ' para Alejandra y ' + money(p.otrosGastos) + ' en otros gastos?\nDescuentos ya aplicados por tarjetas: '+money(suma(tarjetasCorte(p.lunes)))+'\nSe incluirán los pagos confirmados sin corte. Si existen cambios desde la última consulta, actualiza antes de aprobar. Los pendientes quedarán para el siguiente cierre.')) return;
+      ' para Alejandra y ' + money(p.otrosGastos) + ' en otros gastos?'+detalle+'\nDescuentos ya aplicados por tarjetas: '+money(suma(tarjetasCorte(p.lunes)))+'\nSe incluirán los pagos confirmados sin corte. Si existen cambios desde la última consulta, actualiza antes de aprobar. Los pendientes quedarán para el siguiente cierre.')) return;
   run(async () => {
     const b=form.querySelector('button[type=submit],button');b.disabled=true;
     try{
