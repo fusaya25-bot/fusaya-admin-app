@@ -12,7 +12,7 @@ async function start(resp){
  credential=resp.credential;$('status').textContent='Verificando tu cuenta y preparando los saldos…';
  try{initial=await api('init');if(!Array.isArray(initial?.pilotos))throw Error('Vuelve a entrar con una cuenta autorizada.')}
  catch(e){credential='';$('status').textContent=e.message;return}
- $('status').textContent='';$('welcome').hidden=true;$('tabs').hidden=$('logout').hidden=false;homeSnapshot=initial;homeSnapshotAt=new Date();switchTo('inicio');
+ $('status').textContent='';$('welcome').hidden=true;$('tabs').hidden=$('logout').hidden=false;window.precargarPrecios?.();homeSnapshot=initial;homeSnapshotAt=new Date();switchTo('inicio');
  setTimeout(()=>location.reload(),55*60000)
 }
 $('logout').onclick=()=>location.reload();
@@ -23,7 +23,7 @@ document.querySelectorAll('[data-guide-go]').forEach(b=>b.onclick=()=>switchTo(b
 document.querySelectorAll('[data-control-jump]').forEach(b=>b.onclick=()=>document.getElementById(b.dataset.controlJump).scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));
 function switchTo(name){
  if(!credential||!tabs.some(b=>b.dataset.tab===name))return;
- active=name;clearAccess();$('status').textContent='';$('tabs').dataset.screen=name==='inicio'?'home':'task';$('moduleTitle').textContent=name==='inicio'?'':(tabs.find(b=>b.dataset.tab===name)?.textContent||name);
+ active=name;$('tabs').dataset.fare=name==='consulta-tarifas'?'1':'0';clearAccess();$('status').textContent='';$('tabs').dataset.screen=name==='inicio'?'home':'task';$('moduleTitle').textContent=name==='inicio'?'':(tabs.find(b=>b.dataset.tab===name)?.textContent||name);
  for(const b of tabs)b.setAttribute('aria-pressed',b.dataset.tab===name);
  for(const [id,frame] of frames){if(id==='pilotos'&&id!==name){try{frame.contentWindow.detenerEscaneo?.()}catch{}}frame.hidden=id!==name;}
  $('inicio').hidden=name!=='inicio';$('control').hidden=name!=='control';
@@ -127,3 +127,4 @@ for(const id of ['issue','revoke'])$(id).onclick=()=>act($(id),async()=>{
  }finally{$('code').disabled=false}
 });
 $('publish').onclick=()=>act($('publish'),async()=>{await api('avisoConductor',{texto:$('notice').value});return 'Comunicado actualizado.'});
+window.atajoTarifas?.($('tabs'));
