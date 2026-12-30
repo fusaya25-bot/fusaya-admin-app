@@ -40,7 +40,7 @@ const label=k=>({INSCRIPCION:'Inscripción',REINGRESO:'Reingreso',RODAMIENTO:'Ro
 async function api(action,payload={}){
  if(demo){if(action==='miPanel')return muestra;if(action==='miCambio'){muestra.solicitudes.unshift({tipo:payload.tipo||'PERFIL',estado:'SIMULACIÓN',fecha:'Hoy'});return true}throw Error('Solo disponible con cuenta activa.')}
  const r=await fetch(window.FUSAYA_ENDPOINT,{method:'POST',credentials:'omit',cache:'no-store',body:JSON.stringify({action,payload,token:device})});
- let x;try{x=await r.json()}catch{throw Error('El servicio no respondió correctamente. Intenta de nuevo en unos minutos.')}if(!x.ok){if(x.error==='Acceso vencido.')reset();throw Error(x.error||'Sin acceso.')}return x.value
+ let x;try{x=await r.json()}catch{throw Error('El servicio no respondió correctamente. Intenta de nuevo en unos minutos.')}if(!x.ok){if(x.error==='Acceso vencido.'){reset();throw Error('Entra de nuevo con tu WhatsApp y tu contraseña habitual.')}throw Error(x.error||'Sin acceso.')}return x.value
 }
 function reset(){dismissDoc();window.PilotScan?.disposeAll();clearTerms();device='';try{localStorage.removeItem('fy.device')}catch{}account=null;onboardingAccount='';tab='Inicio';$('private').hidden=$('logout').hidden=$('pilotTerms').hidden=true;$('login').hidden=false;$('page').replaceChildren();$('activation').hidden=false;$('retrySession').hidden=true;$('ready').textContent='Ingresa con tu WhatsApp y contraseña personal.';}
 $('logout').onclick=async()=>{dismissDoc();window.PilotScan?.disposeAll();if(demo){location.reload();return}try{await api('miSalida')}catch{}finally{reset()}};
@@ -77,10 +77,9 @@ function renderOnboarding(){
 }
 async function refresh(){
  const current=device;
- if(!demo&&!termsAccepted){const access=await api('miEstadoAcceso');if(current!==device)return;const t=access?.terminos;if(!t||typeof t.requerido!=='boolean')throw Error('No pudimos verificar tu cuenta. Actualiza e intenta otra vez.');termsVersion=t.version;termsAccepted=!t.requerido;if(!termsAccepted){showTerms();return}}
  const next=await api('miPanel');if(current!==device)return;
  if(!demo){if(!next?.terminos||typeof next.terminos.requerido!=='boolean')throw Error('No pudimos comprobar el acceso. Actualiza o contacta a administración.');termsVersion=next.terminos.version;termsAccepted=!next.terminos.requerido;if(!termsAccepted){showTerms();return}}
- account=next;$('pilotTerms').hidden=true;reviewingTerms=false;
+ account=next;window.precargarPrecios?.();$('pilotTerms').hidden=true;reviewingTerms=false;
  $('login').hidden=true;if(!reviewingTerms)$('private').hidden=false;$('logout').hidden=false;
  $('who').textContent=account.codigo+' · '+account.estado;$('title').textContent='Hola, '+account.alias;
  $('due').textContent=cop(account.cargos.filter(c=>c.estado==='ABIERTO'&&!c.revision).reduce((s,c)=>s+c.saldo,0));
@@ -182,4 +181,4 @@ function manual(page){
  tag(s,'a','Página web de FUSAYA').href='https://fusaya.com.co/';btn(s,'Términos y condiciones del piloto',()=>showTerms(true));tag(s,'a','Contactar a la oficina').href='https://wa.me/573203900145'
 }
 async function startPortal(){if(starting)return;starting=true;$('login').hidden=false;$('activation').hidden=false;$('ready').textContent='Ingresa con tu WhatsApp registrado y contraseña.';try{if(demo){$('logout').textContent='Reiniciar';document.querySelector('header small').textContent='Piloto ficticio · DEMO';$('install').style.display='none';}if(device){$('ready').textContent='Recuperando tu sesión…';await refresh();return}}catch(e){$('ready').textContent='No pudimos recuperar tu sesión.';$('loginFeedback').textContent=e.message||'Comprueba tu conexión e inténtalo de nuevo.';$('retrySession').hidden=!device}finally{starting=false}}
-startPortal();
+window.atajoTarifas?.($('menu'));startPortal();
