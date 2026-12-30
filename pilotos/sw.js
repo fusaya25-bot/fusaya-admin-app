@@ -1,6 +1,6 @@
 // FUSAYA · actualización automática al abrir. Solo se almacenan recursos públicos.
-const RELEASE='2026.12.29.30';
-const CACHE='fusaya-static-pilotos-v30';
+const RELEASE='2026.12.29.31';
+const CACHE='fusaya-static-pilotos-v31';
 const SCOPE=new URL(self.registration.scope);
 const PUBLICOS=new Set([
  '/fusaya-admin-app/estilo.css','/fusaya-admin-app/comun.js','/fusaya-admin-app/workflow.css',
